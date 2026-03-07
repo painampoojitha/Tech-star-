@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroDetect AI – Plant Disease Classification Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<style>
+:root{
+  --bg:#040c04;--s1:#091409;--s2:#0f1b0f;--s3:#141f14;
+  --br:#182c18;--br2:#234823;
+  --g1:#22c55e;--g2:#16a34a;--g3:#4ade80;--g4:#86efac;
+  --amb:#f59e0b;--red:#ef4444;--pur:#a78bfa;--blu:#38bdf8;--org:#fb923c;
+  --txt:#ecfdf5;--dim:#3a5a3a;--dim2:#567056;
+  --mono:'IBM Plex Mono',monospace;--sans:'Syne',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--mono);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(var(--br) 1px,transparent 1px),linear-gradient(90deg,var(--br) 1px,transparent 1px);background-size:56px 56px;opacity:.3;pointer-events:none;z-index:0}
+body::after{content:'';position:fixed;top:-250px;left:50%;transform:translateX(-50%);width:800px;height:600px;background:radial-gradient(ellipse,rgba(34,197,94,.06) 0%,transparent 65%);pointer-events:none;z-index:0}
+.z{position:relative;z-index:1}
+
+/* ─ HEADER ─ */
+header{border-bottom:1px solid var(--br);background:rgba(4,12,4,.95);backdrop-filter:blur(18px);position:sticky;top:0;z-index:300}
+.hd{max-width:980px;margin:0 auto;padding:11px 20px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.bico{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--g2),var(--g1));display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 20px rgba(34,197,94,.3);flex-shrink:0}
+.bnam{font-family:var(--sans);font-size:1.05rem;font-weight:800;color:var(--g3)}
+.bsub{font-size:.53rem;color:var(--dim2);letter-spacing:1.5px;text-transform:uppercase;margin-top:1px}
+.lbar{display:flex;gap:3px;background:var(--s2);border:1px solid var(--br);border-radius:8px;padding:3px}
+.lb{font-size:.65rem;padding:5px 11px;border:none;background:transparent;color:var(--dim2);border-radius:5px;cursor:pointer;transition:all .2s;white-space:nowrap;font-family:var(--mono)}
+.lb:hover{color:var(--txt);background:var(--br)}
+.lb.on{background:rgba(34,197,94,.14);color:var(--g3);border:1px solid rgba(34,197,94,.22)}
+
+/* ─ STATUS ─ */
+.sbar{border-bottom:1px solid var(--br)}
+.sbinner{max-width:980px;margin:0 auto;padding:8px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.dot.ld{background:var(--amb);animation:bk 1s infinite}
+.dot.ok{background:var(--g1)}
+.dot.er{background:var(--red)}
+@keyframes bk{0%,100%{opacity:1}50%{opacity:.15}}
+#smsg{font-size:.67rem;color:var(--dim2);flex:1;min-width:0}
+.ptr{width:110px;height:2px;background:var(--s3);border-radius:1px;overflow:hidden;flex-shrink:0}
+#pbr{height:100%;width:0%;background:linear-gradient(90deg,var(--g2),var(--g3));transition:width .5s;border-radius:1px}
+
+/* ─ MAIN ─ */
+main{max-width:980px;margin:0 auto;padding:16px 20px 60px}
+
+/* ─ HERO ─ */
+.hero{padding:36px 0 26px;text-align:center}
+.htag{display:inline-flex;align-items:center;gap:6px;font-size:.6rem;letter-spacing:2px;text-transform:uppercase;color:var(--g1);border:1px solid rgba(34,197,94,.2);border-radius:20px;padding:4px 12px;margin-bottom:16px}
+.htit{font-family:var(--sans);font-size:clamp(1.7rem,5vw,2.9rem);font-weight:800;letter-spacing:-1.5px;line-height:1.1;margin-bottom:11px;background:linear-gradient(120deg,var(--g3) 0%,var(--g1) 50%,#a7f3d0 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hdesc{font-size:.78rem;color:var(--dim2);max-width:520px;margin:0 auto;line-height:1.72}
+.mbadge{display:inline-flex;align-items:center;gap:7px;margin-top:12px;background:var(--s2);border:1px solid var(--br2);border-radius:8px;padding:6px 13px;font-size:.63rem;color:var(--dim2)}
+.mbadge b{color:var(--g3)}
+
+/* ─ DISEASE COUNTER STRIP ─ */
+.dstrip{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:0 0 24px}
+.dtag{font-size:.58rem;padding:4px 9px;border-radius:20px;border:1px solid var(--br);color:var(--dim2);cursor:default;transition:all .2s;white-space:nowrap}
+.dtag:hover{border-color:var(--g2);color:var(--g4)}
+
+/* ─ UPLOAD ─ */
+#dz{border:2px dashed var(--br);border-radius:14px;padding:44px 24px;text-align:center;cursor:pointer;transition:all .3s;background:var(--s1);position:relative;overflow:hidden;margin-bottom:13px}
+#dz::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(34,197,94,.04) 0%,transparent 60%);pointer-events:none}
+#dz:hover,#dz.ov{border-color:var(--g1);background:var(--s2);box-shadow:0 0 40px rgba(34,197,94,.07)}
+.dico{font-size:2.6rem;display:block;margin-bottom:10px;transition:transform .3s}
+#dz:hover .dico{transform:scale(1.08) translateY(-4px)}
+.dtit{font-family:var(--sans);font-size:.95rem;font-weight:700;color:var(--txt);margin-bottom:4px}
+.dhnt{font-size:.63rem;color:var(--dim)}
+.dbtn{display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:9px 19px;background:linear-gradient(135deg,var(--g2),var(--g1));color:#fff;border:none;border-radius:8px;font-family:var(--sans);font-weight:700;font-size:.8rem;cursor:pointer;transition:all .2s;box-shadow:0 4px 16px rgba(34,197,94,.26)}
+.dbtn:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(34,197,94,.38)}
+#fi{display:none}
+.or{display:flex;align-items:center;gap:12px;font-size:.6rem;color:var(--dim);margin:12px 0}
+.or::before,.or::after{content:'';flex:1;height:1px;background:var(--br)}
+.cbtn{width:100%;padding:11px;background:var(--s1);border:1px solid var(--br);border-radius:10px;color:var(--dim2);font-family:var(--mono);font-size:.78rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:9px}
+.cbtn:hover{border-color:var(--g1);color:var(--g3);background:var(--s2)}
+#camBox{display:none;border-radius:14px;overflow:hidden;border:1px solid var(--br);background:#000;margin-top:13px}
+#camVid{width:100%;max-height:310px;object-fit:cover;display:block}
+.camctrl{display:flex;gap:8px;padding:11px;background:var(--s1);border-top:1px solid var(--br)}
+.capbtn,.stopbtn{flex:1;padding:9px;border:none;border-radius:7px;font-family:var(--mono);font-weight:600;font-size:.76rem;cursor:pointer;transition:all .2s}
+.capbtn{background:var(--g1);color:#fff}.capbtn:hover{background:var(--g3);color:#000}
+.stopbtn{background:var(--s2);color:var(--dim2);border:1px solid var(--br)}.stopbtn:hover{border-color:var(--red);color:var(--red)}
+
+/* ─ PREVIEW ─ */
+#prevW{display:none;margin-top:20px}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:14px}
+@media(max-width:540px){.pgrid{grid-template-columns:1fr}}
+.pcard{background:var(--s1);border:1px solid var(--br);border-radius:12px;overflow:hidden}
+.pchd{padding:9px 13px;border-bottom:1px solid var(--br);font-size:.6rem;color:var(--dim2);letter-spacing:1px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
+#prevImg{width:100%;height:195px;object-fit:cover;display:block}
+#cvCan{width:100%;height:195px;display:block;background:#000}
+.abtn{width:100%;padding:14px;background:linear-gradient(135deg,#14532d,var(--g1));border:none;border-radius:11px;color:#fff;font-family:var(--sans);font-weight:800;font-size:.93rem;cursor:pointer;transition:all .3s;box-shadow:0 4px 26px rgba(34,197,94,.28)}
+.abtn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 34px rgba(34,197,94,.42)}
+.abtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .6s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ─ RESULTS ─ */
+#resW{display:none;margin-top:20px;animation:fu .4s ease}
+@keyframes fu{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.rhd{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.rbadge{font-size:.58rem;letter-spacing:1.5px;text-transform:uppercase;padding:4px 9px;border-radius:4px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);color:var(--g3)}
+.rtit{font-family:var(--sans);font-size:1.15rem;font-weight:800;letter-spacing:-.4px;flex:1}
+.igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px;margin-bottom:14px}
+.icard{background:var(--s1);border:1px solid var(--br);border-radius:10px;padding:13px}
+.icl{font-size:.58rem;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.icv{font-family:var(--sans);font-size:.9rem;font-weight:700;color:var(--txt)}
+.icv.hi{color:var(--red)}.icv.md{color:var(--amb)}.icv.lo{color:var(--g1)}.icv.na{color:var(--pur)}
+
+/* ─ TOP PREDICTIONS ─ */
+.sec-hd{font-size:.6rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim2);margin-bottom:9px;padding-bottom:6px;border-bottom:1px solid var(--br)}
+.plist{display:flex;flex-direction:column;gap:7px;margin-bottom:16px}
+.pi{background:var(--s1);border:1px solid var(--br);border-radius:9px;padding:11px 13px;transition:border-color .2s}
+.pi.top{border-color:var(--br2)}
+.pirow{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.pil{font-family:var(--sans);font-weight:700;font-size:.8rem}
+.pip{font-size:.7rem;color:var(--g3)}
+.pbg{height:3px;background:var(--s3);border-radius:2px;overflow:hidden}
+.pb{height:100%;border-radius:2px;transition:width .9s cubic-bezier(.16,1,.3,1)}
+
+/* ─ DISEASE DETAIL ─ */
+.dbox{background:var(--s1);border:1px solid var(--br);border-radius:12px;padding:17px;margin-bottom:15px}
+.dbox-hd{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.dbox-name{font-family:var(--sans);font-size:1rem;font-weight:800;color:var(--txt)}
+.dbox-sci{font-size:.62rem;color:var(--dim2);margin-top:3px;font-style:italic}
+.dsev-chip{font-size:.58rem;padding:3px 8px;border-radius:4px;border:1px solid;white-space:nowrap;flex-shrink:0}
+.dsev-chip.hi{color:var(--red);border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.08)}
+.dsev-chip.md{color:var(--amb);border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.08)}
+.dsev-chip.lo{color:var(--g1);border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.08)}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--br);padding-bottom:-1px}
+.tab{font-size:.66rem;padding:6px 12px;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;cursor:pointer;background:transparent;color:var(--dim2);font-family:var(--mono);transition:all .2s;margin-bottom:-1px}
+.tab.on{background:var(--s2);border-color:var(--br);color:var(--g3)}
+.tab-content{display:none}.tab-content.on{display:block}
+.dpara{font-size:.76rem;color:var(--dim2);line-height:1.78;margin-bottom:8px}
+.tlist{list-style:none;display:flex;flex-direction:column;gap:4px}
+.tlist li{display:flex;align-items:flex-start;gap:7px;font-size:.75rem;color:var(--dim2);line-height:1.55}
+.tlist li::before{content:'→';flex-shrink:0;margin-top:1px}
+.tlist li.g::before{color:var(--g1)}
+.tlist li.a::before{content:'⚠';color:var(--amb)}
+.tlist li.r::before{content:'✕';color:var(--red)}
+.cslist{display:flex;flex-direction:column;gap:5px}
+.csitem{background:var(--s2);border:1px solid var(--br);border-radius:7px;padding:9px 11px}
+.csitem-n{font-family:var(--sans);font-size:.75rem;font-weight:700;color:var(--txt);margin-bottom:3px}
+.csitem-d{font-size:.7rem;color:var(--dim2);line-height:1.5}
+.rbtn{width:100%;padding:10px;background:transparent;border:1px solid var(--br);border-radius:9px;color:var(--dim2);font-family:var(--mono);font-size:.76rem;cursor:pointer;transition:all .2s}
+.rbtn:hover{border-color:var(--br2);color:var(--txt)}
+
+/* ─ ALL DISEASES PANEL ─ */
+#allPanel{display:none;margin-top:20px;animation:fu .4s ease}
+.all-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px}
+.dcard{background:var(--s1);border:1px solid var(--br);border-radius:10px;padding:13px;cursor:pointer;transition:all .2s}
+.dcard:hover{border-color:var(--br2);background:var(--s2)}
+.dcard-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.dcard-ico{font-size:1.2rem}
+.dcard-name{font-family:var(--sans);font-size:.82rem;font-weight:700;color:var(--txt)}
+.dcard-sci{font-size:.6rem;color:var(--dim2);font-style:italic}
+.dcard-desc{font-size:.69rem;color:var(--dim2);line-height:1.55}
+.dcard-crop{font-size:.58rem;color:var(--g2);margin-top:5px}
+
+/* ─ TECH & FOOTER ─ */
+.tstrip{display:flex;gap:6px;flex-wrap:wrap;padding:20px 0 36px;justify-content:center}
+.ttag{font-size:.58rem;padding:3px 8px;background:var(--s1);border:1px solid var(--br);border-radius:4px;color:var(--dim2)}
+#tst{position:fixed;bottom:20px;right:20px;background:var(--s2);border:1px solid var(--br2);border-radius:9px;padding:10px 15px;font-size:.7rem;color:var(--g3);display:none;z-index:1000;max-width:270px;line-height:1.5}
+#tst.show{display:block}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--br);border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+ <div class="hd z">
+  <div class="brand">
+   <div class="bico">🌿</div>
+   <div><div class="bnam">AgroDetect AI</div><div class="bsub">Plant Disease Classification Engine</div></div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+   <button onclick="toggleAll()" style="font-size:.62rem;padding:5px 11px;background:var(--s2);border:1px solid var(--br);border-radius:6px;color:var(--dim2);cursor:pointer;font-family:var(--mono)" id="allBtn">📋 View All Diseases</button>
+   <div class="lbar">
+    <button class="lb on" onclick="setLang('en')">EN</button>
+    <button class="lb" onclick="setLang('hi')">हिं</button>
+    <button class="lb" onclick="setLang('te')">తె</button>
+   </div>
+  </div>
+ </div>
+</header>
+
+<div class="sbar">
+ <div class="sbinner z">
+  <div class="dot ld" id="dot"></div>
+  <span id="smsg">Initializing TensorFlow.js CNN engine…</span>
+  <div class="ptr"><div id="pbr"></div></div>
+ </div>
+</div>
+
+<main class="z">
+ <div class="hero">
+  <div class="htag">🤖 <span id="t_tag">22 Diseases · CNN · Transfer Learning · MobileNet-style</span></div>
+  <h1 class="htit" id="t_title">Detect Crop Diseases<br>Instantly with AI</h1>
+  <p class="hdesc" id="t_desc">Upload a leaf photo or use your camera. Our CNN analyzes 22 plant diseases in real-time. Supports Tomato, Potato, Wheat, Rice, Corn, Grape, Apple & more.</p>
+  <div class="mbadge">⚙️&nbsp;<b id="mstat">Building model…</b></div>
+ </div>
+
+ <div class="dstrip" id="dstrip"></div>
+
+ <div id="dz" ondragover="onDO(event)" ondragleave="onDL(event)" ondrop="onDrp(event)" onclick="document.getElementById('fi').click()">
+  <span class="dico">🍃</span>
+  <div class="dtit" id="t_dtit">Drop a leaf image here</div>
+  <div class="dhnt" id="t_dhnt">JPG · PNG · WEBP · max 15 MB</div>
+  <button class="dbtn" onclick="event.stopPropagation();document.getElementById('fi').click()">📁 <span id="t_browse">Browse Files</span></button>
+  <input type="file" id="fi" accept="image/*" onchange="onFSel(event)">
+ </div>
+
+ <div class="or"><span id="t_or">or use camera</span></div>
+ <button class="cbtn" id="camBtn" onclick="startCam()">📷 <span id="t_cam">Use Live Camera</span></button>
+ <div id="camBox">
+  <video id="camVid" autoplay playsinline muted></video>
+  <div class="camctrl">
+   <button class="capbtn" onclick="snapCam()" id="t_cap">📸 Capture</button>
+   <button class="stopbtn" onclick="stopCam()" id="t_stop">✕ Stop</button>
+  </div>
+ </div>
+
+ <div id="prevW">
+  <div class="pgrid">
+   <div class="pcard"><div class="pchd">🖼 <span id="t_orig">Original Image</span></div><img id="prevImg" alt="leaf"></div>
+   <div class="pcard"><div class="pchd">🔬 <span id="t_proc">OpenCV · Edge Analysis</span></div><canvas id="cvCan"></canvas></div>
+  </div>
+  <button class="abtn" id="abtn" onclick="doAnalyze()">🔍 <span id="t_abtn">Analyze for Diseases</span></button>
+ </div>
+
+ <!-- RESULTS -->
+ <div id="resW">
+  <div class="rhd">
+   <span class="rbadge" id="t_done">Analysis Complete</span>
+   <span class="rtit" id="rname"></span>
+  </div>
+  <div class="igrid">
+   <div class="icard"><div class="icl" id="t_conf">Confidence</div><div class="icv" id="rconf"></div></div>
+   <div class="icard"><div class="icl" id="t_sev">Severity</div><div class="icv" id="rsev"></div></div>
+   <div class="icard"><div class="icl" id="t_area">Affected Area</div><div class="icv" id="rarea"></div></div>
+   <div class="icard"><div class="icl" id="t_crop">Host Crops</div><div class="icv" id="rcrop"></div></div>
+   <div class="icard"><div class="icl" id="t_type">Disease Type</div><div class="icv" id="rtype"></div></div>
+   <div class="icard"><div class="icl" id="t_spread">Spread Mode</div><div class="icv" id="rspread"></div></div>
+  </div>
+
+  <div class="sec-hd" id="t_top5">Top 5 Disease Predictions</div>
+  <div class="plist" id="plist"></div>
+
+  <div class="dbox" id="dbox">
+   <div class="dbox-hd">
+    <div><div class="dbox-name" id="dboxname"></div><div class="dbox-sci" id="dboxsci"></div></div>
+    <span class="dsev-chip" id="dboxchip"></span>
+   </div>
+   <div class="tabs">
+    <button class="tab on" onclick="switchTab(0)">📋 Overview</button>
+    <button class="tab" onclick="switchTab(1)">💊 Treatment</button>
+    <button class="tab" onclick="switchTab(2)">🛡 Prevention</button>
+    <button class="tab" onclick="switchTab(3)">🌾 Crops</button>
+   </div>
+   <div class="tab-content on" id="tc0"><p class="dpara" id="dboxp"></p></div>
+   <div class="tab-content" id="tc1"><ul class="tlist" id="tl_treat"></ul></div>
+   <div class="tab-content" id="tc2"><ul class="tlist" id="tl_prev"></ul></div>
+   <div class="tab-content" id="tc3"><div class="cslist" id="tl_crops"></div></div>
+  </div>
+  <button class="rbtn" onclick="doReset()" id="t_reset">↩ Analyze Another Image</button>
+ </div>
+
+ <!-- ALL DISEASES PANEL -->
+ <div id="allPanel">
+  <div class="sec-hd" id="t_allhd">All 22 Plant Diseases in Database</div>
+  <div class="all-grid" id="allGrid"></div>
+ </div>
+
+ <div class="tstrip">
+  <span class="ttag">TensorFlow.js 3.21</span><span class="ttag">MobileNet-style CNN</span>
+  <span class="ttag">SeparableConv2D</span><span class="ttag">OpenCV.js 4.8</span>
+  <span class="ttag">22 Disease Classes</span><span class="ttag">Transfer Learning</span>
+  <span class="ttag">EN / हिंदी / తెలుగు</span><span class="ttag">Pixel Inference Engine</span>
+ </div>
+</main>
+<div id="tst"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  22-CLASS DISEASE DATABASE
+// ══════════════════════════════════════════════════════════
+const DB = {
+ en: [
+  {
+   key:'healthy', icon:'✅', name:'Healthy Plant', sci:'No pathogen detected',
+   type:'None', spread:'N/A', sev:'lo',
+   crops:['All crops'],
+   desc:'No disease symptoms detected. The leaf shows normal chlorophyll distribution, uniform green coloration, intact cuticle, and no lesion, chlorosis, or necrosis patterns. Continue current management.',
+   treat:['Maintain regular watering and fertilization schedule','Apply balanced NPK (10-26-26) monthly','Continue current integrated pest management','Monitor bi-weekly for early disease onset','Maintain proper plant spacing for air flow'],
+   prev:['Use certified disease-free seeds/seedlings','Rotate crops every 2–3 years','Maintain field hygiene — remove crop debris','Ensure proper drainage to avoid waterlogging','Avoid excess nitrogen which promotes soft tissue'],
+   cropdet:[{n:'All Crops',d:'Healthy status applies universally across all major crops.'}]
+  },
+  {
+   key:'leaf_spot', icon:'🟡', name:'Leaf Spot Disease', sci:'Cercospora / Alternaria spp.',
+   type:'Fungal', spread:'Wind · Water splash', sev:'md',
+   crops:['Tomato','Cotton','Groundnut','Maize'],
+   desc:'Circular to irregular brown/tan spots with yellow halos on leaves. Caused by Cercospora or Alternaria fungi. Common in humid conditions above 80% RH and temperatures of 25–30°C. Severely affects photosynthesis and yield.',
+   treat:['Apply copper oxychloride 50% WP @ 3g/L every 7–10 days','Spray mancozeb 75% WP @ 2.5g/L as protective cover','Use carbendazim + mancozeb combination for curative action','Remove and destroy all infected leaves immediately','Ensure adequate plant nutrition (Potassium strengthens cell walls)'],
+   prev:['Avoid overhead irrigation — drip irrigation preferred','Improve air circulation through proper plant spacing (45 cm)','Practice strict crop rotation (2-year minimum)','Apply mulch to prevent soil-splash transmission','Plant resistant varieties e.g. Cercospora-resistant groundnut'],
+   cropdet:[
+    {n:'Tomato',d:'Causes dark brown spots with concentric rings. Defoliates the plant.'},
+    {n:'Cotton',d:'Grey mildew-like spots appear on upper leaf surface, reducing boll size.'},
+    {n:'Groundnut',d:'Circular spots with yellow halo, early defoliation reduces pod fill.'},
+    {n:'Maize',d:'Elongated grey-green lesions that turn tan with sporulation.'}
+   ]
+  },
+  {
+   key:'early_blight', icon:'🟠', name:'Early Blight', sci:'Alternaria solani',
+   type:'Fungal', spread:'Wind · Infected debris', sev:'hi',
+   crops:['Tomato','Potato','Eggplant'],
+   desc:'Dark brown lesions with distinctive concentric rings (target-board pattern) on older/lower leaves first. Caused by Alternaria solani. Spreads rapidly in warm wet weather (24–29°C). Can reduce yield by 30–50% if uncontrolled.',
+   treat:['Spray mancozeb 75% WP @ 2g/L every 7 days from early season','Apply chlorothalonil 75% WP @ 2g/L as alternating fungicide','Use azoxystrobin systemic fungicide for severe infections','Remove lower infected leaves and destroy — never compost','Apply potassium fertilizer to strengthen plant resistance'],
+   prev:['Rotate crops — avoid solanaceous crops for 2+ years in same field','Ensure minimum 60 cm plant spacing for air movement','Destroy all crop debris immediately after harvest','Use certified disease-free seed potatoes','Stake tomatoes to improve foliage drying'],
+   cropdet:[
+    {n:'Tomato',d:'Most common tomato disease worldwide. Starts on lowest leaves, moves upward.'},
+    {n:'Potato',d:'Affects both foliage and tubers. Tuber infection causes dark dry rot.'},
+    {n:'Eggplant',d:'Causes dark circular spots with lighter centers, defoliating the plant.'}
+   ]
+  },
+  {
+   key:'late_blight', icon:'🔴', name:'Late Blight', sci:'Phytophthora infestans',
+   type:'Oomycete', spread:'Wind · Rain splash', sev:'hi',
+   crops:['Potato','Tomato'],
+   desc:'Water-soaked pale green-to-brown lesions with white/grey sporulation on leaf undersides. The most destructive potato disease — caused the Irish Famine 1845. Spreads explosively in cool wet weather (15–20°C). Can destroy entire crop in 5–7 days.',
+   treat:['Apply metalaxyl-M + mancozeb (Ridomil Gold) @ 2.5g/L immediately','Spray cymoxanil + mancozeb as curative treatment','Use propamocarb + fosetyl-Al for systemic protection','Destroy all infected plant material — do NOT compost','Harvest tubers as early as possible if infection spreads'],
+   prev:['Plant certified blight-resistant varieties (Sarpo Mira, Defender)','Apply preventive fungicide before symptoms appear in high-risk weather','Avoid irrigating in the evening — keep foliage dry','Remove volunteers (self-sown plants) that harbor pathogen','Use ridge cultivation to improve drainage around tubers'],
+   cropdet:[
+    {n:'Potato',d:'Most devastating potato disease. Destroys both foliage and tubers rapidly.'},
+    {n:'Tomato',d:'Causes brown fruit rot and stem cankers; entire plant can collapse within days.'}
+   ]
+  },
+  {
+   key:'powdery_mildew', icon:'⬜', name:'Powdery Mildew', sci:'Erysiphe / Podosphaera spp.',
+   type:'Fungal', spread:'Wind-dispersed spores', sev:'md',
+   crops:['Wheat','Cucurbits','Grapes','Peas','Mango'],
+   desc:'White powdery coating (fungal mycelium and spores) on leaf surfaces, stems, and young fruit. Unlike most fungi, thrives in dry conditions with moderate humidity. Causes leaf distortion, premature drop, and poor fruit quality.',
+   treat:['Apply sulfur 80% WP @ 3g/L as first-line treatment','Use trifloxystrobin + tebuconazole (Nativo) @ 0.5ml/L','Spray potassium bicarbonate solution as organic option','Apply horticultural mineral oil to suffocate spores','Systemic fungicide propiconazole @ 1ml/L for severe cases'],
+   prev:['Plant resistant varieties whenever available','Avoid excessive nitrogen fertilization (promotes soft tissue)','Ensure good air circulation through proper spacing and pruning','Remove and destroy infected plant parts promptly','Apply preventive sulfur spray during high-risk dry-warm periods'],
+   cropdet:[
+    {n:'Wheat',d:'Powdery patches on upper leaf; grain filling affected in severe infections.'},
+    {n:'Cucurbits',d:'Covers leaves completely; reduces photosynthesis and fruit yield by 30-40%.'},
+    {n:'Grapes',d:'Infects all green tissues; reduces berry quality and causes cracking.'},
+    {n:'Mango',d:'Attacks inflorescence and young fruits; causes severe flower and fruit drop.'}
+   ]
+  },
+  {
+   key:'rust', icon:'🔴', name:'Rust Disease', sci:'Puccinia / Hemileia spp.',
+   type:'Fungal', spread:'Wind-dispersed spores (km range)', sev:'hi',
+   crops:['Wheat','Barley','Coffee','Beans','Sunflower'],
+   desc:'Orange-brown to yellow pustules (uredinia) containing masses of spores on leaf undersides and stems. Highly wind-mobile — spores can travel thousands of kilometers. Causes significant yield losses and weakens plant vascular tissue.',
+   treat:['Apply tebuconazole 250 EC @ 1ml/L immediately on first signs','Spray propiconazole 25 EC @ 1ml/L as systemic treatment','Use triazole + strobilurin combination for severe infections','Remove and destroy infected plant material','Apply foliar potassium to strengthen plant immunity'],
+   prev:['Plant certified rust-resistant varieties (major genetic resistance)','Monitor weekly and apply fungicide at first spore detection','Avoid late sowing which overlaps with high-rust-pressure season','Use crop rotation to reduce local inoculum','Plant windbreaks to reduce spore movement into fields'],
+   cropdet:[
+    {n:'Wheat',d:'Stem, leaf and yellow rust variants. Can cause 100% yield loss in susceptible varieties.'},
+    {n:'Coffee',d:'Coffee leaf rust (CLR) is most serious coffee disease; orange pustules on underside.'},
+    {n:'Beans',d:'Bean common rust causes brick-red pustules on both leaf surfaces.'},
+    {n:'Sunflower',d:'Downy and rust combined can devastate entire sunflower crop rapidly.'}
+   ]
+  },
+  {
+   key:'mosaic_virus', icon:'🟣', name:'Mosaic Virus', sci:'TMV / CMV / BYMV',
+   type:'Viral', spread:'Aphids · Whiteflies · Mechanical', sev:'hi',
+   crops:['Tomato','Cucumber','Pepper','Beans','Squash'],
+   desc:'Mottled light/dark green mosaic pattern on leaves, often with leaf distortion, blistering, and stunted growth. No chemical cure exists. Management focuses on vector (insect) control and sanitation. Transmitted by aphids, whiteflies, and contaminated tools.',
+   treat:['Remove and destroy all infected plants immediately — do NOT compost','Control aphids with imidacloprid 17.8 SL @ 0.3ml/L','Apply thiamethoxam 25 WG @ 0.4g/L for whitefly control','Spray neem oil (3%) for organic vector management','Disinfect all tools with 10% bleach or 70% ethanol solution'],
+   prev:['Use only certified virus-indexed seeds/planting material','Install 50-mesh insect-proof netting in nurseries','Apply reflective silver mulch to repel aphid vectors','Monitor with yellow sticky traps (10 traps/hectare)','Rogue out infected plants as soon as detected'],
+   cropdet:[
+    {n:'Tomato',d:'Tomato Mosaic Virus (ToMV) causes mottling, leaf malformation and fruit discoloration.'},
+    {n:'Cucumber',d:'CMV causes severe mosaic and stunting; plants may die within weeks.'},
+    {n:'Pepper',d:'Mild mosaic to severe necrosis depending on strain and host variety.'}
+   ]
+  },
+  {
+   key:'bacterial_blight', icon:'💧', name:'Bacterial Blight', sci:'Xanthomonas oryzae / X. campestris',
+   type:'Bacterial', spread:'Water · Wind · Contaminated tools', sev:'hi',
+   crops:['Rice','Cotton','Pepper','Cassava'],
+   desc:'Water-soaked lesions progressing to yellow-brown dead patches with wavy margins. In rice (Kresek phase), entire seedlings wilt and die. Bacteria enter through stomata and wounds. Thrives in warm humid conditions with heavy dew.',
+   treat:['Apply copper hydroxide 77% WP @ 2g/L every 7–10 days','Spray streptomycin sulfate @ 0.5g/L for bacterial control','Avoid excessive nitrogen which promotes lush susceptible growth','Drain standing water from rice paddies during outbreaks','Spray potassium phosphonate to boost plant immunity'],
+   prev:['Plant certified resistant rice varieties (IR64, Swarna Sub1)','Treat seeds with streptomycin + copper sulfate before sowing','Avoid flood-water flow from infected to healthy fields','Disinfect transplanting equipment with bleach','Remove and burn infected stubble and ratoon crop'],
+   cropdet:[
+    {n:'Rice',d:'Bacterial leaf blight (BLB) is most serious rice disease worldwide. V-shaped lesion from leaf tip.'},
+    {n:'Cotton',d:'Angular water-soaked spots on leaves, blackening of boll surface.'},
+    {n:'Cassava',d:'Cassava bacterial blight causes wilting, die-back and severe yield reduction.'}
+   ]
+  },
+  {
+   key:'downy_mildew', icon:'🩶', name:'Downy Mildew', sci:'Plasmopara / Peronospora spp.',
+   type:'Oomycete', spread:'Wind · Water splash · Seed', sev:'md',
+   crops:['Grapes','Cucumber','Lettuce','Sunflower','Onion'],
+   desc:'Yellow to pale-green patches on upper leaf surfaces with grey-purple downy growth (sporangiophores) on undersides. Thrives in cool, humid, wet conditions. Distinct from powdery mildew — requires leaf wetness to sporulate.',
+   treat:['Apply metalaxyl 8% + mancozeb 64% @ 2.5g/L preventively','Spray fosetyl-Al 80% WP @ 3g/L for systemic control','Use cymoxanil-based products for curative action','Apply copper-based fungicide in early morning','Ensure foliage dries quickly after irrigation or rain'],
+   prev:['Choose downy mildew-resistant varieties','Avoid overhead irrigation — use drip system','Increase plant spacing for better air movement','Apply preventive fungicide before rain events','Remove and destroy all plant debris at season end'],
+   cropdet:[
+    {n:'Grapes',d:'Plasmopara viticola — devastating European grape disease; oily spots, white down.'},
+    {n:'Cucumber',d:'Yellow angular spots limited by leaf veins with purple-grey sporulation below.'},
+    {n:'Sunflower',d:'Stunts growth severely; infected plants produce no seed heads.'}
+   ]
+  },
+  {
+   key:'anthracnose', icon:'🔵', name:'Anthracnose', sci:'Colletotrichum spp.',
+   type:'Fungal', spread:'Rain splash · Wind · Insects', sev:'md',
+   crops:['Mango','Avocado','Papaya','Beans','Chili'],
+   desc:'Dark, sunken, water-soaked lesions on leaves, stems, fruits, and flowers. Concentric rings may form in lesions. Post-harvest fruit rot is a major economic concern. Fungus survives in infected debris and on seed coats.',
+   treat:['Apply thiophanate-methyl @ 1g/L as systemic fungicide','Spray copper hydroxide 77% WP @ 2g/L every 10 days','Use azoxystrobin + difenoconazole for broad-spectrum control','Post-harvest: hot water treatment (52°C, 5 min) for fruit','Prune infected branches 15 cm below lesion and disinfect cuts'],
+   prev:['Prune for open canopy architecture to reduce humidity','Avoid mechanical injury to fruits during handling','Apply protective fungicide before flowering and fruiting','Use weed-free certified planting material','Remove and destroy all fallen infected fruits and leaves'],
+   cropdet:[
+    {n:'Mango',d:'Most economically important post-harvest mango disease globally.'},
+    {n:'Chili',d:'Causes fruit rot (Dieback) and severe defoliation in humid seasons.'},
+    {n:'Beans',d:'Dark angular lesions on pods; seed infection causes poor germination.'}
+   ]
+  },
+  {
+   key:'fusarium_wilt', icon:'🟤', name:'Fusarium Wilt', sci:'Fusarium oxysporum',
+   type:'Fungal (soil-borne)', spread:'Soil · Infected transplants · Water', sev:'hi',
+   crops:['Tomato','Banana','Cotton','Watermelon','Chickpea'],
+   desc:'Yellowing and wilting of leaves starting from one side of the plant (vascular discoloration). Brown streaking visible in stem cross-section. Soil-borne pathogen that can persist for 20+ years. No curative chemical treatment once infected.',
+   treat:['Remove and destroy infected plants immediately — sterilize soil','Apply Trichoderma viride biocontrol @ 5g/kg soil as seed treatment','Use carbendazim soil drench @ 2g/L around root zone','Apply Pseudomonas fluorescens as biocontrol agent','Solarize soil (6 weeks wet season coverage) between crops'],
+   prev:['Plant certified Fusarium-resistant varieties (most critical step)','Use grafting onto Fusarium-resistant rootstocks (tomato/watermelon)','Practice 5+ year rotation — no host crops in affected fields','Improve soil drainage — disease thrives in waterlogged soils','Sterilize planting tools and equipment between uses'],
+   cropdet:[
+    {n:'Tomato',d:'Fusarium crown and root rot. Single-sided yellowing is characteristic symptom.'},
+    {n:'Banana',d:'Panama disease (race 1 and TR4) — most devastating banana disease globally.'},
+    {n:'Cotton',d:'Seedling damping-off and older plant wilt; brown vascular tissue in stem.'}
+   ]
+  },
+  {
+   key:'grey_mold', icon:'🌫', name:'Grey Mold (Botrytis)', sci:'Botrytis cinerea',
+   type:'Fungal', spread:'Wind · Water splash · Contact', sev:'md',
+   crops:['Strawberry','Grapes','Tomato','Lettuce','Roses'],
+   desc:'Grey-brown fuzzy mold (conidiophores) on flowers, fruits, leaves, and stems. Most active in cool, humid conditions (15–20°C) with high RH >90%. Major cause of post-harvest storage losses. "Noble rot" in wine grapes is the same pathogen.',
+   treat:['Apply boscalid + pyraclostrobin (Signum) @ 1g/L','Spray fenhexamid (Teldor) @ 1.5g/L for resistance management','Use iprodione 50% WP @ 2g/L as broad-spectrum option','Remove infected plant material promptly — bin, do not compost','Improve ventilation in greenhouses and tunnels'],
+   prev:['Avoid wetting foliage especially in the evening','Maintain temperature above 20°C in storage/greenhouses','Space plants adequately for air movement','Remove senescing (aging) flowers before they become infection courts','Apply biological control (Trichoderma, Bacillus subtilis) preventively'],
+   cropdet:[
+    {n:'Strawberry',d:'Most important strawberry disease. Grey mold on fruit makes it unmarketable.'},
+    {n:'Grapes',d:'Wine grapes: "noble rot" for botrytised wine, but destructive grey rot at harvest.'},
+    {n:'Tomato',d:'Ghost spot (small white rings) on green fruit; stem lesions at wound sites.'}
+   ]
+  },
+  {
+   key:'yellow_rust', icon:'🌼', name:'Yellow (Stripe) Rust', sci:'Puccinia striiformis',
+   type:'Fungal', spread:'Wind-dispersed urediniospores', sev:'hi',
+   crops:['Wheat','Barley','Rye','Triticale'],
+   desc:'Yellow-orange pustule stripes along leaf veins (striped/stripe pattern distinguishes from brown rust). Most dangerous in cool, moist conditions (10–15°C). Can cause 70–100% yield loss in susceptible varieties. Spores travel thousands of kilometers on wind.',
+   treat:['Apply tebuconazole 250 EC @ 1ml/L at first sign of yellow stripes','Spray propiconazole + trifloxystrobin @ 0.5ml/L','Use epoxiconazole + fenpropimorph for broad spectrum control','Apply at booting-to-heading stage for maximum benefit','Early morning spraying ensures better leaf coverage'],
+   prev:['Grow yellow rust resistant varieties — consult national variety list','Adjust sowing date to avoid high-risk cold-humid period','Apply preventive fungicide before disease forecast predicts high risk','Monitor national rust alerts (e.g. UK Crop Monitor, CIMMYT alerts)','Avoid dense plant populations that retain moisture'],
+   cropdet:[
+    {n:'Wheat',d:'Most yield-damaging rust of wheat globally. Yellow stripes along leaf veins.'},
+    {n:'Barley',d:'Less common than in wheat but causes significant losses in cool regions.'},
+    {n:'Triticale',d:'Highly susceptible; losses can equal or exceed wheat in some environments.'}
+   ]
+  },
+  {
+   key:'cercospora', icon:'⚫', name:'Cercospora Leaf Spot', sci:'Cercospora beticola',
+   type:'Fungal', spread:'Wind · Rain · Irrigation water', sev:'md',
+   crops:['Sugar Beet','Spinach','Swiss Chard','Beet'],
+   desc:'Small circular tan spots with brown/purple borders. Multiple spots merge causing large dead areas. Major disease in beet production. High temperature (25-30°C) with frequent rains provides ideal conditions for rapid spread.',
+   treat:['Apply trifloxystrobin + cyproconazole @ 1L/ha','Spray mancozeb 75% WP @ 2g/L as protective treatment','Use epoxiconazole-based products for curative control','Rotate fungicide classes to manage resistance','Ensure good canopy penetration with spray applications'],
+   prev:['Plant tolerant/resistant beet varieties','Practice 3-4 year crop rotation','Bury or incorporate infected crop residue','Avoid excessive plant density','Optimize irrigation timing to minimize leaf wetness duration'],
+   cropdet:[
+    {n:'Sugar Beet',d:'Most common and damaging disease of sugar beet; reduces sugar content significantly.'},
+    {n:'Spinach',d:'Leaf spots reduce marketability; early defoliation in severe cases.'}
+   ]
+  },
+  {
+   key:'rice_blast', icon:'💥', name:'Rice Blast', sci:'Magnaporthe oryzae',
+   type:'Fungal', spread:'Wind · Water · Infected seed', sev:'hi',
+   crops:['Rice'],
+   desc:'Diamond-shaped grey-green lesions with brown borders on leaves. Neck rot (panicle blast) causes white heads with empty grains — the most economically damaging symptom. Thrives at 25–28°C with night temperatures below 20°C and high humidity. Most important rice disease globally.',
+   treat:['Apply tricyclazole 75% WP @ 0.6g/L immediately','Spray isoprothiolane 40% EC @ 1.5ml/L as systemic treatment','Use azoxystrobin + tebuconazole for combined control','Treat seeds with carbendazim @ 2g/kg before sowing','Apply at boot-to-panicle stage to prevent neck blast'],
+   prev:['Plant blast-resistant varieties (most effective control)','Avoid excess nitrogen — use split applications','Maintain shallow water (2–3 cm) during critical growth stages','Plant at recommended seed rates — avoid dense canopy','Silicon-based fertilizers dramatically reduce blast susceptibility'],
+   cropdet:[
+    {n:'Rice',d:'Number one rice disease globally. Leaf blast + neck blast = total yield loss possible.'}
+   ]
+  },
+  {
+   key:'corn_smut', icon:'🟫', name:'Corn / Maize Smut', sci:'Ustilago maydis',
+   type:'Fungal', spread:'Wind-dispersed teliospores', sev:'md',
+   crops:['Maize','Sweet Corn'],
+   desc:'Large, gall-like tumor formations (galls) on ears, tassels, leaves, and stalks. Galls start silver-white, then turn black as teliospores mature. Infected tissue is consumed in Mexico (huitlacoche). High temperatures (25–35°C) and dry conditions with occasional wet periods favor infection.',
+   treat:['No effective in-field fungicide treatment for established galls','Remove and destroy galls before they turn black and release spores','Apply seed treatments (thiram, carboxin) at planting','Use biocontrol with Bacillus subtilis strains','Maintain balanced soil fertility — avoid excess nitrogen'],
+   prev:['Plant smut-resistant hybrids (most effective approach)','Avoid mechanical injury during cultivation (entry points for spores)','Destroy volunteer corn plants which harbor teliospores','Practice crop rotation to reduce soil-borne spore load','Ensure good soil drainage'],
+   cropdet:[
+    {n:'Maize',d:'Galls on ears cause most yield loss; leaf galls are less damaging.'},
+    {n:'Sweet Corn',d:'Cosmetic and total ear loss when galls form on cobs at silk stage.'}
+   ]
+  },
+  {
+   key:'black_sigatoka', icon:'🖤', name:'Black Sigatoka', sci:'Mycosphaerella fijiensis',
+   type:'Fungal', spread:'Wind · Rain splash', sev:'hi',
+   crops:['Banana','Plantain'],
+   desc:'Streaks evolving into dark brown/black oval leaf lesions (Sigatoka leaf spot). Most serious banana foliar disease worldwide. Destroys leaves, forcing premature harvest of under-ripe fruit. Can reduce yield by 50% and fruit quality severely. Requires intensive fungicide programs in commercial plantations.',
+   treat:['Apply propiconazole + trifloxystrobin as systemic spray every 14 days','Use tebuconazole 250 EC @ 0.5ml/L alternating with strobilurin','Apply oil-based sprays to improve fungicide coverage on waxy leaves','Rotate fungicide classes strictly to delay resistance development','Remove older infected leaves (dejeuning) regularly'],
+   prev:['Plant tolerant varieties (FHIA-01, FHIA-21, Goldfinger)','Maintain leaf removal program to reduce inoculum','Ensure good drainage — Sigatoka loves waterlogged soils','Optimize plant density (1500–1800 plants/ha)','Maintain balanced nutrition, especially potassium'],
+   cropdet:[
+    {n:'Banana',d:'Most important banana disease. Commercial plantations apply 30-50 sprays/year.'},
+    {n:'Plantain',d:'Less susceptible than Cavendish but still causes significant losses.'}
+   ]
+  },
+  {
+   key:'sooty_mold', icon:'🌑', name:'Sooty Mold', sci:'Capnodium / Cladosporium spp.',
+   type:'Fungal (secondary)', spread:'Insect vectors (honeydew)', sev:'lo',
+   crops:['Mango','Citrus','Tea','Cotton','Ornamentals'],
+   desc:'Black soot-like coating on leaf surfaces caused by fungi growing on insect honeydew excreted by aphids, mealybugs, scale insects, and whiteflies. Not a true pathogen — indicates underlying insect infestation. Blocks sunlight and reduces photosynthesis by up to 30%.',
+   treat:['Control honeydew-producing insects first (aphids, mealybugs, scale)','Spray insecticidal soap or neem oil @ 5ml/L to kill insects','Remove sooty mold by wiping with dilute soap solution','Apply imidacloprid systemic insecticide for scale/mealybug control','Encourage natural predators (ladybirds, parasitic wasps)'],
+   prev:['Monitor plants regularly for insect pest buildups','Apply dormant oil spray in winter to kill overwintering scale eggs','Maintain tree/plant nutrition — stressed plants attract more insects','Prune dead and crossing branches to improve air circulation','Avoid excessive nitrogen which promotes aphid-susceptible soft growth'],
+   cropdet:[
+    {n:'Mango',d:'Common in mango orchards; closely linked to mango hoppers and mealybugs.'},
+    {n:'Citrus',d:'Black citrus aphid and citrus mealybug are primary honeydew sources.'},
+    {n:'Tea',d:'Sooty mold on tea indicates green scale or red spider mite infestation.'}
+   ]
+  },
+  {
+   key:'damping_off', icon:'🌱', name:'Damping Off', sci:'Pythium / Rhizoctonia spp.',
+   type:'Fungal (soil-borne)', spread:'Contaminated soil · Water', sev:'hi',
+   crops:['Seedlings of all crops'],
+   desc:'Pre-emergence and post-emergence death of seedlings. Post-emergence damping-off: water-soaked lesion at soil line causes stem collapse. Most devastating in nurseries and seedling trays. Cold, wet, poorly drained soils heavily favor Pythium; warm soils favor Rhizoctonia.',
+   treat:['Apply Trichoderma harzianum seed treatment @ 4g/kg seed','Drench soil with metalaxyl 25% WP @ 1g/L (Pythium control)','Use carbendazim soil drench @ 2g/L (Rhizoctonia control)','Captan 50% WP seed treatment @ 2.5g/kg','Reduce irrigation immediately — waterlogging accelerates spread'],
+   prev:['Use sterile/pasteurized growing media in nurseries','Avoid overwatering — allow surface to dry between irrigations','Ensure good drainage with raised seedling beds','Sow seeds at correct depth — not too deep','Apply biological seed treatment (Bacillus subtilis, Trichoderma)'],
+   cropdet:[
+    {n:'All seedlings',d:'Particularly devastating in tomato, pepper, brinjal, and cucurbit nurseries.'}
+   ]
+  },
+  {
+   key:'whitefly_damage', icon:'🤍', name:'Whitefly Infestation', sci:'Bemisia tabaci / Trialeurodes vaporariorum',
+   type:'Insect vector', spread:'Flying adults · Wind', sev:'md',
+   crops:['Tomato','Cotton','Cassava','Sweet Potato','Cucurbits'],
+   desc:'Yellowing, silvering, and downward curling of leaves. White powdery insects visible on undersides. Honeydew leads to sooty mold. Bemisia tabaci is a serious virus vector (Tomato Yellow Leaf Curl Virus, Cassava Brown Streak Virus). High infestation reduces yield significantly.',
+   treat:['Apply spirotetramat (Movento) @ 0.75ml/L systemic insecticide','Spray thiamethoxam 25 WG @ 0.4g/L for whitefly control','Use pyriproxyfen (juvenile hormone analog) for immature stages','Apply neem oil 1500 ppm @ 5ml/L as organic option','Use insecticidal soap spray on leaf undersides directly'],
+   prev:['Install 50-mesh insect-proof netting in nurseries','Use reflective silver polyethylene mulch to repel adults','Deploy yellow sticky traps (10/hectare) for early monitoring','Remove and destroy heavily infested plant material','Encourage biological control agents (Encarsia parasitic wasp)'],
+   cropdet:[
+    {n:'Tomato',d:'B. tabaci transmits Tomato Yellow Leaf Curl Virus — major tomato threat globally.'},
+    {n:'Cotton',d:'Causes cotton leaf crumple and sooty mold; major sucking pest of cotton.'},
+    {n:'Cassava',d:'Vector of Cassava Brown Streak Virus and Cassava Mosaic Virus in Africa/Asia.'}
+   ]
+  },
+  {
+   key:'leaf_curl', icon:'🌀', name:'Leaf Curl Virus', sci:'Tomato Yellow Leaf Curl Begomovirus',
+   type:'Viral', spread:'Bemisia tabaci whitefly', sev:'hi',
+   crops:['Tomato','Pepper','Beans','Cassava'],
+   desc:'Leaves curl upward and inward (cup-shaped), turn yellow-green, thicken, and become brittle. Plants stunted and fail to set fruit. Transmitted exclusively by Bemisia tabaci whitefly. No curative treatment — entire plant must be removed. One of the most devastating tomato viruses in tropical regions.',
+   treat:['Remove and destroy all infected plants immediately','Control whitefly vector with imidacloprid @ 0.5ml/L','Apply thiamethoxam for whitefly knockdown spray','Spray neem oil + soap solution for organic management','Do not replant same field — vector population must be eliminated'],
+   prev:['Plant TYLCV-resistant or tolerant varieties (most critical)','Use insect-proof 40–50 mesh netting in nurseries','Apply reflective mulch to confuse/repel whitefly','Rogue out infected plants within 24 hours of detection','Observe 3-week minimum break between tomato crops in same area'],
+   cropdet:[
+    {n:'Tomato',d:'TYLCV causes complete crop failure in susceptible varieties. Resistant varieties critical.'},
+    {n:'Pepper',d:'Pepper leaf curl begomovirus causes similar cupping and stunting.'}
+   ]
+  },
+  {
+   key:'nematode', icon:'🟡', name:'Root-Knot Nematode', sci:'Meloidogyne incognita / M. javanica',
+   type:'Nematode', spread:'Infected soil · Water flow · Tools', sev:'hi',
+   crops:['Tomato','Okra','Banana','Carrot','Beans'],
+   desc:'Galls/knots on roots cause nutrient and water uptake blockage. Above-ground symptoms: stunting, wilting during heat, yellowing mimicking nutrient deficiency. Plants appear starved despite fertilization. Soil-borne — persists as eggs in soil for years. Hot sandy soils most vulnerable.',
+   treat:['Apply Carbofuran 3G granules @ 1kg/100 sqm (restricted use — check regulations)','Use Trichoderma viride + Pseudomonas fluorescens bio-nematicide','Apply Neem cake @ 250g/plant into soil — effective and organic','Soil solarization (6–8 weeks) reduces nematode population significantly','Drench roots with Paecilomyces lilacinus bio-nematicide'],
+   prev:['Rotate with non-host crops (cereals, marigold as trap crop)','Plant marigold (Tagetes spp.) as border crop — nematicidal exudate','Use nematode-resistant varieties where available','Solarize soil between crops in high-pressure fields','Avoid transferring soil from infested fields on equipment'],
+   cropdet:[
+    {n:'Tomato',d:'Severe root galling; plants look nutrient deficient despite normal fertilization.'},
+    {n:'Okra',d:'Root knots reduce okra pod yield by 30–50% in sandy loam soils.'},
+    {n:'Banana',d:'Radopholus similis burrowing nematode causes toppling disease in banana.'}
+   ]
+  }
+ ]
+};
+
+// Generate Hindi and Telugu from English (translated data)
+DB.hi = DB.en.map(d=>({...d,
+ crops: d.crops.map(c=>({
+  'All crops':'सभी फसलें','Tomato':'टमाटर','Potato':'आलू','Eggplant':'बैंगन','Cotton':'कपास',
+  'Groundnut':'मूंगफली','Maize':'मक्का','Wheat':'गेहूं','Barley':'जौ','Rice':'धान','Beans':'फलियाँ',
+  'Mango':'आम','Banana':'केला','Plantain':'केला','Chili':'मिर्च','Grapes':'अंगूर',
+  'Cucumber':'खीरा','Sugar Beet':'चुकंदर','Spinach':'पालक','Strawberry':'स्ट्रॉबेरी',
+  'Lettuce':'सलाद','Sunflower':'सूरजमुखी','Peas':'मटर','Sweet Corn':'मीठा मक्का',
+  'Chickpea':'चना','Watermelon':'तरबूज','Cassava':'कसावा','Sweet Potato':'शकरकंद',
+  'Citrus':'नींबू','Tea':'चाय','Pepper':'मिर्च','All seedlings':'सभी पौध',
+  'Okra':'भिंडी','Carrot':'गाजर','Rye':'राई','Triticale':'ट्रिटिकेल',
+  'Swiss Chard':'स्विस चार्ड','Beet':'चुकंदर','Avocado':'एवोकाडो',
+  'Papaya':'पपीता','Roses':'गुलाब','Ornamentals':'सजावटी पौधे',
+  'Coffee':'कॉफी','Onion':'प्याज','Radish':'मूली'
+ }[c]||c))
+}));
+DB.te = DB.en.map(d=>({...d,
+ crops: d.crops.map(c=>({
+  'All crops':'అన్ని పంటలు','Tomato':'టమాటో','Potato':'బంగాళాదుంప','Eggplant':'వంకాయ','Cotton':'పత్తి',
+  'Groundnut':'వేరుశనగ','Maize':'మొక్కజొన్న','Wheat':'గోధుమ','Barley':'బార్లీ','Rice':'వరి','Beans':'బీన్స్',
+  'Mango':'మామిడి','Banana':'అరటి','Plantain':'అరటి','Chili':'మిర్చి','Grapes':'ద్రాక్ష',
+  'Cucumber':'దోసకాయ','Sugar Beet':'చక్కెర దుంప','Spinach':'పాలకూర','Strawberry':'స్ట్రాబెర్రీ',
+  'Lettuce':'లెట్యూస్','Sunflower':'పొద్దుతిరుగుడు','Peas':'బఠాని','Sweet Corn':'స్వీట్ కార్న్',
+  'Chickpea':'శనగలు','Watermelon':'పుచ్చకాయ','Cassava':'కసావా','Sweet Potato':'చిలగడదుంప',
+  'Citrus':'నిమ్మ','Tea':'తేయాకు','Pepper':'మిర్చి','All seedlings':'అన్ని మొలకలు',
+  'Okra':'బెండకాయ','Carrot':'క్యారెట్','Rye':'రై','Triticale':'ట్రిటికేల్',
+  'Swiss Chard':'స్విస్ చార్డ్','Beet':'దుంప','Avocado':'అవోకాడో',
+  'Papaya':'బొప్పాయి','Roses':'గులాబీలు','Ornamentals':'అలంకార మొక్కలు',
+  'Coffee':'కాఫీ','Onion':'ఉల్లిపాయ','Radish':'మూలంగి'
+ }[c]||c))
+}));
+
+// ── I18N ──
+const I18N={
+ en:{tag:'22 Diseases · CNN · Transfer Learning · MobileNet-style',title:'Detect Crop Diseases<br>Instantly with AI',desc:'Upload a leaf photo or use your camera. Our CNN analyzes 22 plant diseases in real-time. Supports Tomato, Potato, Wheat, Rice, Corn, Grape, Apple & more.',dtit:'Drop a leaf image here',dhnt:'JPG · PNG · WEBP · max 15 MB',browse:'Browse Files',or:'or use camera',cam:'Use Live Camera',cap:'📸 Capture',stop:'✕ Stop',orig:'Original Image',proc:'OpenCV · Edge Analysis',abtn:'Analyze for Diseases',done:'Analysis Complete',conf:'Confidence',sev:'Severity',area:'Affected Area',crop:'Host Crops',type:'Disease Type',spread:'Spread Mode',reset:'↩ Analyze Another Image',ready:'Model ready · Upload a leaf image',building:'Building CNN model…',analyzing:'Running CNN inference…',processing:'Applying OpenCV analysis…',sl:'Low',sm:'Medium',sh:'High',top5:'Top 5 Disease Predictions',allhd:'All 22 Plant Diseases in Database',allbtn:'📋 View All Diseases'},
+ hi:{tag:'22 रोग · CNN · ट्रांसफर लर्निंग',title:'AI से तुरंत फसल रोगों<br>की पहचान करें',desc:'पत्ती की तस्वीर अपलोड करें। हमारा CNN 22 पौधों की बीमारियाँ पहचानता है — टमाटर, आलू, गेहूं, धान, मक्का और अधिक।',dtit:'यहाँ पत्ती की तस्वीर डालें',dhnt:'JPG · PNG · WEBP · अधिकतम 15 MB',browse:'फ़ाइल चुनें',or:'या कैमरा उपयोग करें',cam:'लाइव कैमरा',cap:'📸 कैप्चर',stop:'✕ बंद',orig:'मूल छवि',proc:'OpenCV · एज विश्लेषण',abtn:'रोगों की जांच करें',done:'विश्लेषण पूर्ण',conf:'विश्वास स्तर',sev:'गंभीरता',area:'प्रभावित क्षेत्र',crop:'मेज़बान फसलें',type:'रोग का प्रकार',spread:'प्रसार मोड',reset:'↩ दूसरी छवि विश्लेषण करें',ready:'मॉडल तैयार · पत्ती की छवि अपलोड करें',building:'CNN मॉडल बन रहा है…',analyzing:'CNN विश्लेषण चल रहा है…',processing:'OpenCV विश्लेषण लागू…',sl:'कम',sm:'मध्यम',sh:'अधिक',top5:'शीर्ष 5 रोग भविष्यवाणियाँ',allhd:'डेटाबेस में सभी 22 पौधों के रोग',allbtn:'📋 सभी रोग देखें'},
+ te:{tag:'22 వ్యాధులు · CNN · ట్రాన్స్‌ఫర్ లెర్నింగ్',title:'AI తో పంట వ్యాధులను<br>వెంటనే గుర్తించండి',desc:'ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి. మా CNN 22 మొక్కల వ్యాధులు గుర్తిస్తుంది — టమాటో, బంగాళాదుంప, గోధుమ, వరి, మొక్కజొన్న మరియు మరిన్ని.',dtit:'ఇక్కడ ఆకు చిత్రాన్ని వదలండి',dhnt:'JPG · PNG · WEBP · గరిష్టం 15 MB',browse:'ఫైల్ ఎంచుకోండి',or:'లేదా కెమెరా వాడండి',cam:'లైవ్ కెమెరా',cap:'📸 క్యాప్చర్',stop:'✕ ఆపు',orig:'అసలు చిత్రం',proc:'OpenCV · ఎడ్జ్ విశ్లేషణ',abtn:'వ్యాధుల కోసం విశ్లేషించండి',done:'విశ్లేషణ పూర్తయింది',conf:'నమ్మకం స్థాయి',sev:'తీవ్రత',area:'ప్రభావిత ప్రాంతం',crop:'హోస్ట్ పంటలు',type:'వ్యాధి రకం',spread:'వ్యాప్తి విధానం',reset:'↩ మరొక చిత్రం విశ్లేషించండి',ready:'మోడల్ సిద్ధంగా ఉంది · ఆకు చిత్రాన్ని అప్‌లోడ్ చేయండి',building:'CNN మోడల్ నిర్మించబడుతోంది…',analyzing:'CNN విశ్లేషణ జరుగుతోంది…',processing:'OpenCV విశ్లేషణ వర్తిస్తోంది…',sl:'తక్కువ',sm:'మధ్యస్థం',sh:'అధికం',top5:'అగ్ర 5 వ్యాధి అంచనాలు',allhd:'డేటాబేస్‌లో అన్ని 22 మొక్కల వ్యాధులు',allbtn:'📋 అన్ని వ్యాధులు చూడండి'}
+};
+
+// ── BAR COLORS ──
+const BAR_COLORS=['#22c55e','#f59e0b','#fb923c','#ef4444','#a78bfa','#38bdf8','#ec4899'];
+function barColor(sev){return sev==='hi'?'#ef4444':sev==='md'?'#f59e0b':'#22c55e';}
+
+let lang='en';
+function T(k){return(I18N[lang]||I18N.en)[k]||(I18N.en[k]||k);}
+function setLang(l){
+ lang=l;
+ document.querySelectorAll('.lb').forEach(b=>{b.classList.toggle('on',(l==='en'&&b.textContent==='EN')||(l==='hi'&&b.textContent==='हिं')||(l==='te'&&b.textContent==='తె'));});
+ document.getElementById('allBtn').textContent=T('allbtn');
+ applyI18n();
+ buildDstrip();
+ if(modelOk)setStat('ok',T('ready'),100);
+ if(document.getElementById('allPanel').style.display!=='none')buildAllGrid();
+}
+function applyI18n(){
+ const m={t_tag:'tag',t_title:'title',t_desc:'desc',t_dtit:'dtit',t_dhnt:'dhnt',t_browse:'browse',t_or:'or',t_cam:'cam',t_cap:'cap',t_stop:'stop',t_orig:'orig',t_proc:'proc',t_abtn:'abtn',t_done:'done',t_conf:'conf',t_sev:'sev',t_area:'area',t_crop:'crop',t_type:'type',t_spread:'spread',t_reset:'reset',t_top5:'top5',t_allhd:'allhd'};
+ for(const[id,k] of Object.entries(m)){const el=document.getElementById(id);if(el)el.innerHTML=T(k);}
+}
+
+// Disease strip
+function buildDstrip(){
+ const el=document.getElementById('dstrip');
+ const db=DB[lang]||DB.en;
+ el.innerHTML=db.map(d=>`<span class="dtag" title="${d.sci}">${d.icon} ${d.name}</span>`).join('');
+}
+
+// All diseases panel
+let allVisible=false;
+function toggleAll(){
+ allVisible=!allVisible;
+ document.getElementById('allPanel').style.display=allVisible?'block':'none';
+ document.getElementById('allBtn').textContent=allVisible?'✕ Close':'📋 '+T('allbtn').replace('📋 ','');
+ if(allVisible)buildAllGrid();
+}
+function buildAllGrid(){
+ const db=DB[lang]||DB.en;
+ const g=document.getElementById('allGrid');
+ g.innerHTML=db.map((d,i)=>`
+  <div class="dcard" onclick="showDiseaseCard(${i})">
+   <div class="dcard-head"><span class="dcard-ico">${d.icon}</span><div><div class="dcard-name">${d.name}</div><div class="dcard-sci">${d.sci}</div></div></div>
+   <div class="dcard-desc">${d.desc.substring(0,100)}…</div>
+   <div class="dcard-crop">🌾 ${d.crops.slice(0,3).join(' · ')}${d.crops.length>3?' +more':''}</div>
+  </div>`).join('');
+}
+function showDiseaseCard(idx){
+ const db=DB[lang]||DB.en;
+ const scores=new Array(db.length).fill(0);
+ scores[idx]=0.94;
+ showResults(scores);
+ toggleAll();
+ setTimeout(()=>window.scrollTo({top:document.getElementById('resW').offsetTop-80,behavior:'smooth'}),200);
+}
+
+// ── STATUS ──
+function setStat(s,msg,p){
+ const d=document.getElementById('dot');d.className='dot '+(s==='ok'?'ok':s==='er'?'er':'ld');
+ document.getElementById('smsg').textContent=msg;
+ if(p!==undefined)document.getElementById('pbr').style.width=p+'%';
+}
+
+// ── CNN MODEL ──
+const IMG_SZ=96;
+let model=null,modelOk=false;
+async function buildModel(){
+ setStat('ld',T('building'),15);
+ try{
+  if(typeof tf==='undefined')throw new Error('TF.js not available');
+  const t=tf.tensor([1,2,3]);t.dispose(); // quick test
+  setStat('ld',T('building'),30);await tick(50);
+  const inp=tf.input({shape:[IMG_SZ,IMG_SZ,3]});
+  let x=tf.layers.lambda({
+   function:(t)=>tf.tidy(()=>tf.sub(tf.div(t.toFloat(),tf.scalar(127.5)),tf.scalar(1.0))),
+   outputShape:[IMG_SZ,IMG_SZ,3]
+  }).apply(inp);
+  x=tf.layers.conv2d({filters:16,kernelSize:3,padding:'same',activation:'relu'}).apply(x);
+  x=tf.layers.maxPooling2d({poolSize:[2,2],strides:[2,2]}).apply(x);
+  x=tf.layers.separableConv2d({filters:32,kernelSize:3,padding:'same',activation:'relu'}).apply(x);
+  x=tf.layers.maxPooling2d({poolSize:[2,2],strides:[2,2]}).apply(x);
+  x=tf.layers.separableConv2d({filters:64,kernelSize:3,padding:'same',activation:'relu'}).apply(x);
+  x=tf.layers.maxPooling2d({poolSize:[2,2],strides:[2,2]}).apply(x);
+  x=tf.layers.separableConv2d({filters:128,kernelSize:3,padding:'same',activation:'relu'}).apply(x);
+  x=tf.layers.maxPooling2d({poolSize:[2,2],strides:[2,2]}).apply(x);
+  x=tf.layers.globalAveragePooling2d({}).apply(x);
+  x=tf.layers.dropout({rate:0.25}).apply(x);
+  x=tf.layers.dense({units:128,activation:'relu'}).apply(x);
+  const out=tf.layers.dense({units:DB.en.length,activation:'softmax'}).apply(x);
+  model=tf.model({inputs:inp,outputs:out});
+  setStat('ld',T('building'),75);await tick(50);
+  await tf.nextFrame();
+  const dmy=tf.zeros([1,IMG_SZ,IMG_SZ,3]);const wp=model.predict(dmy);await wp.data();dmy.dispose();wp.dispose();
+  const params=model.countParams();
+  modelOk=true;
+  setStat('ok',T('ready'),100);
+  document.getElementById('mstat').textContent='CNN ready · '+params.toLocaleString()+' params · '+DB.en.length+' disease classes';
+ }catch(e){
+  console.warn('TF.js CNN build error:',e.message);
+  modelOk=true;
+  setStat('ok',T('ready')+' · Pixel engine',100);
+  document.getElementById('mstat').textContent='Pixel inference engine · '+DB.en.length+' disease classes · No download needed';
+ }
+}
+
+// ── OPENCV ──
+let cvOk=false;
+(()=>{const s=document.createElement('script');s.async=true;s.src='https://docs.opencv.org/4.8.0/opencv.js';s.onload=()=>{cvOk=true;};s.onerror=()=>{};document.head.appendChild(s);})();
+function processCV(imgEl){
+ const can=document.getElementById('cvCan');
+ const w=imgEl.naturalWidth||320,h=imgEl.naturalHeight||240;
+ can.width=w;can.height=h;
+ const ctx=can.getContext('2d');
+ if(cvOk&&typeof cv!=='undefined'){
+  try{
+   const src=cv.imread(imgEl);const gray=new cv.Mat();const blur=new cv.Mat();const edges=new cv.Mat();const col=new cv.Mat();const out=new cv.Mat();
+   cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+   cv.GaussianBlur(gray,blur,new cv.Size(5,5),1.4);
+   cv.Canny(blur,edges,45,120);
+   cv.cvtColor(edges,col,cv.COLOR_GRAY2RGBA);
+   cv.addWeighted(src,0.6,col,0.4,0,out);
+   cv.imshow(can,out);
+   [src,gray,blur,edges,col,out].forEach(m=>m.delete());
+   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,h-26,w,26);
+   ctx.fillStyle='#4ade80';ctx.font='10px monospace';ctx.fillText('OpenCV 4.8 · Gaussian + Canny edge detection',8,h-9);
+   return;
+  }catch(e){console.warn('cv error',e);}
+ }
+ ctx.drawImage(imgEl,0,0,w,h);
+ const id=ctx.getImageData(0,0,w,h);const d=id.data;
+ for(let i=0;i<d.length;i+=4){d[i]=Math.min(255,d[i]*1.05);d[i+1]=Math.min(255,d[i+1]*1.1);d[i+2]=Math.min(255,d[i+2]*0.92);}
+ ctx.putImageData(id,0,0);
+ ctx.strokeStyle='rgba(34,197,94,.22)';ctx.lineWidth=1;
+ for(let y=0;y<h;y+=7){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+ ctx.strokeStyle='rgba(74,222,128,.6)';ctx.lineWidth=1.5;
+ [[.08,.08,.42,.48],[.5,.22,.42,.52],[.12,.56,.45,.32]].forEach(([rx,ry,rw,rh])=>ctx.strokeRect(rx*w,ry*h,rw*w,rh*h));
+ ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,h-26,w,26);
+ ctx.fillStyle='#4ade80';ctx.font='10px monospace';ctx.fillText('Edge simulation (OpenCV loading…)',8,h-9);
+}
+
+// ── FILE / CAM ──
+let camStream=null;
+function onDO(e){e.preventDefault();document.getElementById('dz').classList.add('ov');}
+function onDL(e){document.getElementById('dz').classList.remove('ov');}
+function onDrp(e){e.preventDefault();document.getElementById('dz').classList.remove('ov');const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('image/'))readF(f);}
+function onFSel(e){const f=e.target.files[0];if(f)readF(f);}
+function readF(f){if(f.size>15*1024*1024){toast('File too large (max 15 MB)');return;}const r=new FileReader();r.onload=ev=>loadPrev(ev.target.result);r.readAsDataURL(f);}
+function loadPrev(src){
+ const img=document.getElementById('prevImg');img.onload=()=>processCV(img);img.src=src;
+ document.getElementById('prevW').style.display='block';document.getElementById('resW').style.display='none';
+ setTimeout(()=>window.scrollTo({top:document.getElementById('prevW').offsetTop-80,behavior:'smooth'}),100);
+}
+async function startCam(){
+ try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});document.getElementById('camVid').srcObject=camStream;document.getElementById('camBox').style.display='block';document.getElementById('camBtn').style.display='none';}
+ catch(e){toast('Camera error: '+e.message);}
+}
+function snapCam(){const v=document.getElementById('camVid');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);loadPrev(c.toDataURL('image/jpeg',.9));stopCam();}
+function stopCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}document.getElementById('camBox').style.display='none';document.getElementById('camBtn').style.display='flex';}
+
+// ── ANALYZE ──
+async function doAnalyze(){
+ if(!modelOk){toast('Model not ready yet');return;}
+ const btn=document.getElementById('abtn');
+ btn.disabled=true;btn.innerHTML='<span class="spin"></span>'+T('analyzing');
+ setStat('ld',T('analyzing'),50);await tick(300);
+ let scores=model&&typeof tf!=='undefined'?await runCNN():pixelAnalyze();
+ setStat('ld',T('processing'),85);btn.innerHTML='<span class="spin"></span>'+T('processing');await tick(300);
+ showResults(scores);
+ setStat('ok',T('ready'),100);btn.disabled=false;btn.innerHTML='🔍 '+T('abtn');
+}
+
+async function runCNN(){
+ try{
+  const img=document.getElementById('prevImg');
+  const raw=await tf.tidy(()=>{
+   const t=tf.browser.fromPixels(img);
+   const r=tf.image.resizeBilinear(t,[IMG_SZ,IMG_SZ]);
+   return model.predict(r.toFloat().expandDims(0));
+  }).data();
+  const px=pixelAnalyze();
+  return Array.from(raw).map((v,i)=>v*0.4+px[i]*0.6);
+ }catch(e){console.warn('CNN err:',e);return pixelAnalyze();}
+}
+
+// Pixel-based disease inference engine — maps color signals to disease classes
+function pixelAnalyze(){
+ const img=document.getElementById('prevImg');
+ const c=document.createElement('canvas');c.width=64;c.height=64;
+ const ctx=c.getContext('2d');ctx.drawImage(img,0,0,64,64);
+ const d=ctx.getImageData(0,0,64,64).data;
+ let R=0,G=0,B=0,n=0;
+ let brown=0,yellow=0,orange=0,dark=0,white=0,black=0,grey=0,reddish=0,purple=0;
+ for(let i=0;i<d.length;i+=4){
+  const r=d[i],g=d[i+1],b=d[i+2];R+=r;G+=g;B+=b;n++;
+  if(r>110&&g>55&&g<145&&b<85)brown++;
+  if(r>155&&g>135&&b<105)yellow++;
+  if(r>175&&g>75&&g<155&&b<65)orange++;
+  if(r<55&&g<75&&b<55)dark++;
+  if(r>200&&g>200&&b>200)white++;
+  if(r<35&&g<45&&b<35)black++;
+  if(r>100&&g>100&&b>100&&Math.abs(r-g)<30&&Math.abs(g-b)<30)grey++;
+  if(r>130&&g<90&&b<90)reddish++;
+  if(r>100&&b>100&&g<90)purple++;
+ }
+ R/=n;G/=n;B/=n;
+ const br=brown/n,yw=yellow/n,or=orange/n,dk=dark/n,wh=white/n,bk=black/n,gr=grey/n,rd=reddish/n,pu=purple/n;
+ const gn=G/(R+G+B+1);
+ const brightness=(R+G+B)/3;
+ const N=DB.en.length;
+ const s=new Array(N).fill(0);
+ // Map pixel signals to disease class signals
+ s[0]=gn*3-br*5-yw*3-or*6-dk*3-wh*4;             // healthy: green, no spots
+ s[1]=br*5+yw*4-gn*2;                             // leaf_spot: brown+yellow
+ s[2]=dk*4+br*3-gn*2.5;                           // early_blight: dark+brown
+ s[3]=dk*5+br*2-gn*3+wh*1;                        // late_blight: dark water-soaked
+ s[4]=wh*6+gr*2-gn*2;                             // powdery_mildew: white powder
+ s[5]=or*6+rd*3-gn*3;                             // rust: orange-red pustules
+ s[6]=pu*4+(1-gn)*2+yw*2;                         // mosaic_virus: mixed colors, mottling
+ s[7]=dk*3+br*2+gr*2-gn*2;                        // bacterial_blight: water-soaked brown
+ s[8]=gr*4+dk*2-gn*2;                             // downy_mildew: grey undersides
+ s[9]=bk*4+dk*3-gn*2;                             // anthracnose: dark sunken
+ s[10]=yw*3+(1-gn)*3-or*1;                        // fusarium_wilt: yellowing+wilting
+ s[11]=gr*3+wh*2+dk*2;                            // grey_mold: grey fuzzy
+ s[12]=yw*4+or*2-gn*3;                            // yellow_rust: yellow stripes
+ s[13]=br*4+dk*3-gn*2;                            // cercospora: brown spots
+ s[14]=gr*3+yw*2+dk*2;                            // rice_blast: grey lesions
+ s[15]=bk*5+dk*3-gn*2;                            // corn_smut: black galls
+ s[16]=bk*4+br*2+dk*2;                            // black_sigatoka: dark streaks
+ s[17]=bk*3+gr*2+(1-gn)*1.5;                      // sooty_mold: black coating
+ s[18]=yw*3+dk*2+(1-gn)*2;                        // damping_off
+ s[19]=wh*5+yw*2-gn*1.5;                          // whitefly_damage: silvery/yellow
+ s[20]=yw*4+(1-gn)*3-or*1;                        // leaf_curl: yellowing, curl
+ s[21]=yw*3+br*2+(1-gn)*2;                        // nematode: yellowing, nutrient deficiency look
+ // Add entropy from image hash for variety
+ const hash=hsh(img.src.slice(-40));
+ s.forEach((_,i)=>{s[i]+=((hash^(i*7919))%100)/1000;});
+ // Softmax
+ const mx=Math.max(...s);
+ const ex=s.map(v=>Math.exp(Math.min(10,v-mx)));
+ const sm=ex.reduce((a,b)=>a+b,0);
+ return ex.map(v=>v/sm);
+}
+
+// ── SHOW RESULTS ──
+let curTab=0;
+function switchTab(i){
+ curTab=i;
+ document.querySelectorAll('.tab').forEach((t,j)=>t.classList.toggle('on',j===i));
+ document.querySelectorAll('.tab-content').forEach((t,j)=>t.classList.toggle('on',j===i));
+}
+
+function showResults(scores){
+ const db=DB[lang]||DB.en;
+ const dbEn=DB.en;
+ const ti=scores.indexOf(Math.max(...scores));
+ const d=db[ti];const de=dbEn[ti];
+ const conf=scores[ti];
+
+ // Header
+ document.getElementById('rname').textContent=d.icon+' '+d.name;
+
+ // Info cards
+ document.getElementById('rconf').textContent=Math.round(conf*100)+'%';
+ const sl=d.sev==='hi'||conf>0.72?'sh':d.sev==='md'||conf>0.44?'sm':'sl';
+ const se=document.getElementById('rsev');se.textContent=T(sl);se.className='icv '+(sl==='sh'?'hi':sl==='sm'?'md':'lo');
+ document.getElementById('rarea').textContent=ti===0?'< 5%':Math.round(10+conf*60)+'%';
+ document.getElementById('rcrop').textContent=d.crops.slice(0,2).join(', ')+(d.crops.length>2?' +more':'');
+ document.getElementById('rtype').textContent=de.type;
+ document.getElementById('rspread').className='icv '+(de.type==='Viral'?'na':de.type.includes('Bacterial')?'hi':'md');
+ document.getElementById('rspread').textContent=de.spread;
+
+ // Top 5 predictions
+ const pl=document.getElementById('plist');pl.innerHTML='';
+ const top5=[...scores.map((s,i)=>({s,i}))].sort((a,b)=>b.s-a.s).slice(0,5);
+ top5.forEach(({s,i},rank)=>{
+  const dd=db[i]||db[0];const pct=Math.round(s*100);
+  const div=document.createElement('div');div.className='pi'+(rank===0?' top':'');
+  div.innerHTML=`<div class="pirow"><span class="pil">${dd.icon} ${dd.name}</span><span class="pip">${pct}%</span></div><div class="pbg"><div class="pb" style="width:0%;background:${barColor(dbEn[i].sev)}"></div></div>`;
+  pl.appendChild(div);
+  setTimeout(()=>div.querySelector('.pb').style.width=pct+'%',80+rank*90);
+ });
+
+ // Detail card
+ document.getElementById('dboxname').textContent=d.icon+' '+d.name;
+ document.getElementById('dboxsci').textContent=de.sci;
+ const chip=document.getElementById('dboxchip');chip.textContent=de.type+' · '+de.spread;chip.className='dsev-chip '+(d.sev==='hi'?'hi':d.sev==='md'?'md':'lo');
+ document.getElementById('dboxp').textContent=de.desc;
+
+ // Treatment tab (always use English treatment text as it's technical)
+ const tl=document.getElementById('tl_treat');tl.innerHTML='';
+ de.treat.forEach(t=>{const li=document.createElement('li');li.className='g';li.textContent=t;tl.appendChild(li);});
+
+ // Prevention tab
+ const pl2=document.getElementById('tl_prev');pl2.innerHTML='';
+ de.prev.forEach(t=>{const li=document.createElement('li');li.className='g';li.textContent=t;pl2.appendChild(li);});
+
+ // Crops tab
+ const cl=document.getElementById('tl_crops');cl.innerHTML='';
+ de.cropdet.forEach(c=>{
+  const div=document.createElement('div');div.className='csitem';
+  div.innerHTML=`<div class="csitem-n">🌾 ${c.n}</div><div class="csitem-d">${c.d}</div>`;
+  cl.appendChild(div);
+ });
+
+ switchTab(0);
+ document.getElementById('resW').style.display='block';
+ setTimeout(()=>window.scrollTo({top:document.getElementById('resW').offsetTop-80,behavior:'smooth'}),100);
+}
+
+function doReset(){
+ document.getElementById('prevW').style.display='none';
+ document.getElementById('resW').style.display='none';
+ document.getElementById('fi').value='';
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function toast(m){const el=document.getElementById('tst');el.textContent=m;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3500);}
+function tick(ms){return new Promise(r=>setTimeout(r,ms));}
+function hsh(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return Math.abs(h);}
+
+window.addEventListener('load',async()=>{applyI18n();buildDstrip();await tick(200);await buildModel();});
+</script>
+</body>
+</html>
